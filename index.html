@@ -23,11 +23,19 @@
 
   canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 
+  /* Heading — change the text, size or position here */
+  h1{position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));z-index:2;
+     text-align:center;padding:0 20px;font-family:var(--mono);font-weight:500;
+     font-size:clamp(.72rem,2.9vw,1rem);letter-spacing:.22em;text-transform:uppercase;line-height:1.5;
+     color:rgb(214,176,132);pointer-events:none}   /* pointer-events:none lets touches pass through to the dragon */
+
 </style>
 </head>
 <body>
-<h1>TOUCH OR GLIDE AROUND THE DRAGON</h1>
+
 <canvas id="c" aria-label="Interactive particle dragon"></canvas>
+
+<h1>TOUCH OR GLIDE AROUND THE DRAGON</h1>
 
 <script>
 (() => {
