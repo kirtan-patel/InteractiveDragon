@@ -23,19 +23,57 @@
 
   canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 
-  /* Heading — change the text, size or position here */
-  h1{position:fixed;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));z-index:2;
-     text-align:center;padding:0 20px;font-family:var(--mono);font-weight:500;
+  /* Heading + Next link (bottom of the page) — change text, size or position here */
+  .foot{position:fixed;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));z-index:2;
+        display:flex;flex-direction:column;align-items:center;gap:16px;padding:0 20px;
+        pointer-events:none}                 /* pointer-events:none lets touches pass through to the particles */
+  h1{text-align:center;font-family:var(--mono);font-weight:500;
      font-size:clamp(.72rem,2.9vw,1rem);letter-spacing:.22em;text-transform:uppercase;line-height:1.5;
-     color:rgb(214,176,132);pointer-events:none}   /* pointer-events:none lets touches pass through to the dragon */
-
+     color:rgb(214,176,132)}
+  h1:empty{display:none}
+  h1.big{font-size:clamp(.95rem,4.4vw,1.7rem);letter-spacing:.16em;max-width:22em;text-wrap:balance;
+         text-shadow:0 0 24px rgba(214,176,132,.35)}
+  .in{animation:rise .9s ease both}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .next{pointer-events:auto;display:inline-flex;align-items:center;gap:12px;min-height:44px;padding:12px 26px;
+        color:rgb(214,176,132);text-decoration:none;text-transform:uppercase;letter-spacing:.26em;font-size:.74rem;
+        border:1px solid rgba(214,176,132,.45);border-radius:999px;
+        transition:background .25s,color .25s,border-color .25s}
+  .next span{display:inline-block;transition:transform .25s}
+  .next:hover,.next:focus-visible{background:rgb(214,176,132);color:#070605;border-color:transparent;outline:none}
+  .next:hover span{transform:translateX(5px)}
+  [hidden]{display:none!important}
+  .snd{position:fixed;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:3;width:44px;height:44px;border-radius:50%;
+       background:rgba(7,6,5,.35);border:1px solid rgba(214,176,132,.45);color:rgb(214,176,132);display:grid;place-items:center;
+       cursor:pointer;transition:background .25s,color .25s}
+  .snd svg{width:20px;height:20px}
+  .snd .w{opacity:0}.snd.on .w{opacity:1}.snd .x{opacity:1}.snd.on .x{opacity:0}
+  .snd:hover,.snd:focus-visible,.snd.on{background:rgb(214,176,132);color:#070605;outline:none}
+  .chg{pointer-events:auto;position:relative;overflow:hidden;min-height:44px;padding:12px 28px;border-radius:999px;cursor:pointer;
+       background:rgba(7,6,5,.4);color:rgb(238,210,172);border:1px solid rgba(255,150,60,.55);font:500 .74rem var(--mono);
+       letter-spacing:.26em;text-transform:uppercase;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
+       transition:box-shadow .2s,border-color .2s}
+  .chg i{position:absolute;inset:0;background:linear-gradient(90deg,rgba(214,66,18,.75),rgba(255,160,60,.9));transform:scaleX(0);transform-origin:left;pointer-events:none}
+  .chg b{position:relative;font-weight:500}
+  .chg:active,.chg.full{box-shadow:0 0 26px rgba(255,130,40,.55);border-color:rgb(255,170,80)}
+  .chg.full b{color:#070605;animation:pulse .35s ease-in-out infinite alternate}
+  @media (min-aspect-ratio:1/1){.chg{position:fixed;right:22px;bottom:calc(22px + env(safe-area-inset-bottom))}}
+  @keyframes pulse{from{opacity:.55}to{opacity:1}}
 </style>
 </head>
 <body>
 
 <canvas id="c" aria-label="Interactive particle dragon"></canvas>
 
-<h1>TOUCH OR GLIDE AROUND THE DRAGON</h1>
+<button class="snd" id="snd" aria-label="Sound on or off" aria-pressed="false" title="Sound">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><g class="w"><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></g><g class="x"><path d="M16 9.5l5 5M21 9.5l-5 5"/></g></svg>
+</button>
+
+<div class="foot">
+  <button class="chg" id="charge" type="button"><i></i><b>Hold to charge</b></button>
+  <h1 id="cap"></h1>
+  <a class="next" id="next" href="#2">Next <span>→</span></a>
+</div>
 
 <script>
 (() => {
@@ -228,22 +266,193 @@
   const FIT = { s: .92, x: -20, y: 80 };      // fit the whole drawing inside the 1000x1000 frame
 
   /* ------------------------------------------------------------------
-     2. TURN THE SILHOUETTE INTO A DENSE 3D POINT CLOUD
+     1b. PAGE 2 + PAGE 3 SILHOUETTES (original characters, drawn the same way)
+         R = density, G/R = depth layer (0.5 = middle, low = near camera), B = 0 means thin/flat
+     ------------------------------------------------------------------ */
+  function maskCtx(sc, tx, ty) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = G;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#000'; x.fillRect(0, 0, G, G);
+    x.setTransform(K * sc, 0, 0, K * sc, K * tx, K * ty);
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    return x;
+  }
+  const ell = (x, cx, cy, rx, ry, rot = 0) => { x.beginPath(); x.ellipse(cx, cy, rx, ry, rot, 0, 6.2832); x.fill(); };
+  const poly = (x, pts) => { x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) x.lineTo(pts[i][0], pts[i][1]); x.closePath(); x.fill(); };
+  const limb = (x, a, b, w1, w2) => {
+    const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3));
+    for (let i = 0; i <= n; i++) { const t = i / n; x.beginPath(); x.arc(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (w1 + (w2 - w1) * t) / 2, 0, 6.2832); x.fill(); }
+  };
+
+  // PAGE 2 — a small fighter with a dagger, and a much taller, heavily built guardian standing right behind her
+  function drawDuo() {
+    const x = maskCtx(1.2, -166, -212);
+    const HER = 'rgb(255,56,255)', HIM = 'rgb(255,200,255)';
+    x.strokeStyle = 'rgb(130,65,0)'; x.lineWidth = 4;                       // floor rings
+    x.beginPath(); x.ellipse(500, 905, 430, 26, 0, 0, 6.2832); x.stroke();
+    x.beginPath(); x.ellipse(500, 905, 300, 16, 0, 0, 6.2832); x.stroke();
+
+    // --- his cloak (thin, flat, billowing behind him)
+    x.fillStyle = 'rgb(215,230,0)';
+    poly(x, [[495, 392], [690, 388], [770, 440], [835, 520], [862, 610], [900, 700], [880, 790], [915, 880], [850, 840], [815, 905],
+             [770, 820], [720, 880], [700, 760], [640, 610], [540, 600]]);
+
+    // --- HIM: tall + buff
+    x.fillStyle = HIM;
+    limb(x, [565, 610], [540, 760], 74, 58); limb(x, [540, 760], [522, 880], 58, 46); ell(x, 503, 893, 52, 18);
+    limb(x, [625, 610], [655, 760], 74, 58); limb(x, [655, 760], [682, 880], 58, 46); ell(x, 704, 893, 52, 18);
+    poly(x, [[487, 392], [693, 392], [648, 600], [532, 600]]); ell(x, 590, 612, 64, 40);
+    ell(x, 490, 415, 54, 54); ell(x, 690, 415, 54, 54);                                    // huge shoulders
+    limb(x, [590, 382], [590, 335], 48, 44); ell(x, 592, 300, 38, 46); ell(x, 594, 326, 31, 25);
+    poly(x, [[556, 262], [600, 246], [662, 268], [694, 304], [640, 288], [598, 284]]);    // swept-back hair
+    limb(x, [505, 420], [445, 470], 70, 58); limb(x, [445, 470], [372, 408], 56, 42);     // guarding arm, reaching out over her
+    ell(x, 478, 440, 48, 42, -.5); ell(x, 358, 395, 33, 29);
+    for (const [ex, ey] of [[316, 352], [326, 366], [336, 342], [346, 336]]) limb(x, [350, 392], [ex, ey], 13, 8);
+    limb(x, [685, 420], [742, 505], 68, 56); limb(x, [742, 505], [722, 585], 56, 44);     // sword arm
+    ell(x, 724, 456, 44, 40, .6); ell(x, 720, 596, 35, 31);
+    limb(x, [688, 614], [754, 614], 15, 15); poly(x, [[709, 622], [731, 622], [723, 880], [720, 908], [717, 880]]);  // sword
+    x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = 4;                                     // chest / abs definition
+    x.beginPath(); x.moveTo(528, 452); x.quadraticCurveTo(590, 494, 652, 452); x.moveTo(590, 470); x.lineTo(590, 592);
+    for (const yy of [522, 552, 580]) { x.moveTo(562, yy); x.lineTo(618, yy); }
+    x.stroke();
+
+    // --- HER: smaller, in front, dagger drawn
+    x.fillStyle = HER;
+    limb(x, [395, 447], [470, 470], 17, 13); limb(x, [470, 470], [505, 560], 13, 10); limb(x, [505, 560], [478, 650], 10, 5);  // braid
+    ell(x, 378, 465, 27, 32); limb(x, [380, 492], [380, 522], 22, 22);
+    poly(x, [[348, 520], [414, 520], [402, 645], [360, 645]]); poly(x, [[360, 628], [404, 628], [430, 716], [334, 716]]); ell(x, 381, 650, 35, 22);
+    ell(x, 350, 534, 21, 21); ell(x, 414, 534, 21, 21);
+    limb(x, [368, 655], [330, 775], 42, 34); limb(x, [330, 775], [300, 880], 34, 26); ell(x, 278, 893, 38, 14);
+    limb(x, [398, 655], [440, 780], 42, 34); limb(x, [440, 780], [472, 880], 34, 26); ell(x, 494, 893, 38, 14);
+    limb(x, [352, 536], [305, 590], 27, 23); limb(x, [305, 590], [262, 545], 23, 19); ell(x, 260, 543, 15, 15);
+    limb(x, [410, 536], [442, 592], 25, 21); limb(x, [442, 592], [420, 640], 21, 17); ell(x, 418, 646, 12, 12);
+    x.fillStyle = 'rgb(160,56,255)'; limb(x, [262, 545], [205, 435], 34, 6);               // dagger glow
+    x.fillStyle = HER;
+    poly(x, [[270, 541], [198, 426], [254, 549]]);                                         // blade
+    limb(x, [282, 535], [242, 555], 9, 9); ell(x, 269, 559, 8, 8);                         // crossguard + pommel
+    x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 5; x.beginPath(); x.moveTo(358, 610); x.lineTo(404, 610); x.stroke();
+    // --- faces (dark cut-outs in the particle cloud)
+    x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineCap = 'round';
+    ell(x, 368, 462, 3.8, 4.6); ell(x, 389, 462, 3.8, 4.6);                                // her eyes
+    x.lineWidth = 2.6; x.beginPath(); x.moveTo(361, 454); x.lineTo(374, 451); x.moveTo(383, 451); x.lineTo(396, 454); x.stroke();   // brows
+    x.lineWidth = 2.2; x.beginPath(); x.moveTo(379, 464); x.lineTo(377, 472); x.lineTo(381, 473); x.stroke();                      // nose
+    x.lineWidth = 3; x.beginPath(); x.moveTo(371, 480); x.quadraticCurveTo(379, 484, 387, 479); x.stroke();                        // set mouth
+    ell(x, 579, 297, 5, 5.4); ell(x, 609, 297, 5, 5.4);                                     // his eyes
+    x.lineWidth = 4.5; x.beginPath(); x.moveTo(566, 284); x.lineTo(590, 289); x.moveTo(622, 284); x.lineTo(598, 289); x.stroke();   // heavy brows
+    x.lineWidth = 3; x.beginPath(); x.moveTo(594, 300); x.lineTo(590, 316); x.lineTo(599, 317); x.stroke();                        // nose
+    x.lineWidth = 3.6; x.beginPath(); x.moveTo(580, 331); x.lineTo(608, 329); x.stroke();                                          // stern mouth
+    x.lineWidth = 2.2; x.beginPath(); x.moveTo(575, 342); x.quadraticCurveTo(594, 350, 614, 340); x.stroke();                      // jaw line
+    return x.getImageData(0, 0, G, G).data;
+  }
+
+  // PAGE 3 — the same pair on a couch. Drawn as 3 separate masks so his forearm and her head can move on their own.
+  const CT = { s: 1.1, x: -50, y: -143 };
+  const toCloud = (X, Y) => [CT.s * X + CT.x - 500, CT.s * Y + CT.y - 500];
+  const ELBOW = [520, 545], HER_SH = [428, 492], NECK = [385, 478];
+  const ARM_L = Math.hypot(HER_SH[0] - ELBOW[0], HER_SH[1] - ELBOW[1]);           // forearm length = elbow -> her shoulder
+  const ARM_REST = 100 * Math.PI / 180;                                              // resting: hand down on the cushion
+  const ARM_DELTA = (() => { let d = Math.atan2(HER_SH[1] - ELBOW[1], HER_SH[0] - ELBOW[0]) - ARM_REST; while (d < 0) d += 6.2832; return d; })();
+  const rrect = (x, X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); x.fill(); };
+
+  function drawCouchStatic() {
+    const x = maskCtx(CT.s, CT.x, CT.y);
+    const FRAME = 'rgb(140,82,140)', BACK = 'rgb(120,96,120)', CUSH = 'rgb(150,96,150)', HER = 'rgb(255,117,255)', HIM = 'rgb(255,128,255)';
+    x.strokeStyle = 'rgb(130,65,0)'; x.lineWidth = 4;                                           // floor rings
+    x.beginPath(); x.ellipse(500, 925, 430, 24, 0, 0, 6.2832); x.stroke();
+    x.beginPath(); x.ellipse(500, 925, 300, 15, 0, 0, 6.2832); x.stroke();
+    // --- couch
+    x.fillStyle = FRAME; limb(x, [165, 850], [160, 918], 26, 24); limb(x, [835, 850], [840, 918], 26, 24);
+    x.fillStyle = BACK; rrect(x, 130, 470, 740, 300, 64);
+    x.fillStyle = FRAME; rrect(x, 150, 720, 700, 135, 34); rrect(x, 108, 520, 112, 335, 52); rrect(x, 780, 520, 112, 335, 52);
+    x.fillStyle = CUSH; rrect(x, 200, 692, 295, 112, 44); rrect(x, 505, 692, 295, 112, 44);
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 4; x.beginPath(); x.moveTo(500, 700); x.lineTo(500, 800); x.stroke();
+
+    // --- HER (head is a separate mask); the black halo cuts a clean gap between the figures and the couch
+    x.shadowColor = '#000'; x.shadowBlur = 11;
+    x.fillStyle = '#000'; ell(x, 385, 424, 40, 46);
+    x.fillStyle = HER;
+    limb(x, [385, 452], [385, 484], 22, 22);
+    poly(x, [[345, 480], [425, 480], [415, 692], [355, 692]]); ell(x, 345, 492, 21, 21); ell(x, 425, 492, 21, 21);
+    limb(x, [365, 692], [360, 778], 48, 42); limb(x, [405, 692], [410, 778], 48, 42);
+    limb(x, [360, 778], [352, 900], 38, 30); limb(x, [410, 778], [418, 900], 38, 30); ell(x, 343, 909, 37, 14); ell(x, 427, 909, 37, 14);
+    limb(x, [345, 496], [318, 580], 25, 21); limb(x, [318, 580], [348, 668], 21, 17); ell(x, 350, 676, 14, 14);
+    limb(x, [425, 496], [444, 575], 25, 21); limb(x, [444, 575], [416, 662], 21, 17); ell(x, 414, 670, 14, 14);
+    limb(x, [350, 470], [338, 600], 13, 8);                                                    // braid over her shoulder
+    x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 5; x.beginPath(); x.moveTo(357, 650); x.lineTo(413, 650); x.stroke();
+
+    // --- HIM: taller, heavily built
+    x.fillStyle = HIM; x.shadowColor = '#000'; x.shadowBlur = 11;
+    limb(x, [575, 690], [565, 786], 74, 66); limb(x, [655, 690], [665, 786], 74, 66);
+    limb(x, [565, 786], [556, 902], 56, 46); limb(x, [665, 786], [676, 902], 56, 46); ell(x, 549, 910, 52, 17); ell(x, 682, 910, 52, 17);
+    poly(x, [[498, 388], [722, 388], [676, 694], [546, 694]]);
+    ell(x, 500, 414, 56, 56); ell(x, 720, 414, 56, 56);                                         // huge shoulders
+    limb(x, [610, 384], [610, 338], 50, 46); ell(x, 611, 292, 39, 47); ell(x, 612, 320, 32, 26);
+    poly(x, [[574, 254], [616, 238], [678, 262], [708, 298], [654, 282], [612, 278]]);          // swept-back hair
+    limb(x, [500, 418], [520, 545], 72, 60);                                                   // near upper arm (forearm moves)
+    limb(x, [722, 420], [764, 530], 70, 58); limb(x, [764, 530], [705, 640], 58, 46); ell(x, 698, 652, 33, 29);
+    x.shadowBlur = 0; x.shadowColor = 'transparent';
+    x.fillStyle = '#000'; ell(x, 597, 293, 4.5, 5.5); ell(x, 625, 293, 4.5, 5.5);               // eyes
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 3.5; x.beginPath(); x.moveTo(600, 322); x.quadraticCurveTo(611, 329, 622, 322); x.stroke();
+    x.strokeStyle = '#000'; x.lineCap = 'round'; x.lineWidth = 4; x.beginPath(); x.moveTo(586, 282); x.lineTo(606, 286); x.moveTo(636, 282); x.lineTo(618, 286); x.stroke();   // brows
+    x.lineWidth = 2.6; x.beginPath(); x.moveTo(612, 297); x.lineTo(608, 311); x.lineTo(616, 312); x.stroke();            // nose
+    x.lineWidth = 2; x.beginPath(); x.moveTo(592, 337); x.quadraticCurveTo(611, 346, 632, 335); x.stroke();              // jaw
+    x.strokeStyle = 'rgba(0,0,0,.5)'; x.lineWidth = 4; x.beginPath();                          // chest definition
+    x.moveTo(548, 456); x.quadraticCurveTo(610, 498, 672, 456); x.moveTo(610, 475); x.lineTo(610, 600); x.stroke();
+    return x.getImageData(0, 0, G, G).data;
+  }
+  function drawCouchHead() {                                                                    // her head (tilts toward his hand)
+    const x = maskCtx(CT.s, CT.x, CT.y);
+    x.fillStyle = 'rgb(255,110,255)';
+    poly(x, [[350, 414], [358, 380], [385, 368], [412, 380], [420, 414], [428, 486], [408, 470], [385, 458], [362, 470], [344, 488]]);   // hair
+    ell(x, 385, 424, 29, 34);
+    x.fillStyle = '#000'; ell(x, 375, 426, 3.6, 4.6); ell(x, 396, 426, 3.6, 4.6);
+    x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = 3; x.beginPath(); x.moveTo(377, 444); x.quadraticCurveTo(385, 449, 394, 444); x.stroke();
+    x.strokeStyle = '#000'; x.lineCap = 'round'; x.lineWidth = 2.4; x.beginPath(); x.moveTo(368, 417); x.lineTo(380, 414); x.moveTo(391, 414); x.lineTo(403, 417); x.stroke();   // brows
+    x.lineWidth = 2; x.beginPath(); x.moveTo(386, 428); x.lineTo(384, 436); x.lineTo(388, 437); x.stroke();                // nose
+    return x.getImageData(0, 0, G, G).data;
+  }
+  function drawCouchForearm() {                                                                 // his forearm + hand (rotates about the elbow)
+    const x = maskCtx(CT.s, CT.x, CT.y);
+    x.fillStyle = 'rgb(255,102,255)';
+    const hx = ELBOW[0] + Math.cos(ARM_REST) * ARM_L, hy = ELBOW[1] + Math.sin(ARM_REST) * ARM_L;
+    ell(x, ELBOW[0], ELBOW[1], 31, 31); limb(x, ELBOW, [hx, hy], 58, 36);                      // forearm tapering to the wrist
+    const c0 = Math.cos(ARM_REST), s0 = Math.sin(ARM_REST);
+    const Q = (u, v) => [hx + c0 * u - s0 * v, hy + s0 * u + c0 * v];                          // hand-local coords: u along the fingers, v across
+    poly(x, [Q(-6, -17), Q(30, -24), Q(34, 24), Q(-6, 17)]); ell(x, ...Q(14, 0), 22, 22);      // palm
+    [[-21, 34, -.2], [-7, 41, -.07], [7, 38, .07], [21, 29, .2]].forEach(([v, len, fan]) => {   // four separate fingers, slightly fanned
+      const a = ARM_REST + fan, k = Q(32, v), m = [k[0] + Math.cos(a) * len * .55, k[1] + Math.sin(a) * len * .55], e = [k[0] + Math.cos(a) * len, k[1] + Math.sin(a) * len];
+      limb(x, k, m, 11, 9.5); limb(x, m, e, 9.5, 7); ell(x, e[0], e[1], 4.5, 4.5);
+    });
+    { const a = ARM_REST + .95, k = Q(6, 24), m = [k[0] + Math.cos(a) * 17, k[1] + Math.sin(a) * 17], e = [k[0] + Math.cos(a) * 33, k[1] + Math.sin(a) * 33];   // thumb
+      limb(x, k, m, 15, 11); limb(x, m, e, 11, 8); ell(x, e[0], e[1], 5, 5); }
+    x.strokeStyle = '#000'; x.lineWidth = 2.4; x.lineCap = 'round'; x.beginPath();              // dark gaps between the fingers
+    for (const v of [-14, 0, 14]) { const p = Q(30, v), q = Q(54, v * 1.25); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); }
+    x.stroke();
+    return x.getImageData(0, 0, G, G).data;
+  }
+
+  /* ------------------------------------------------------------------
+     2. SCENES -> DENSE 3D POINT CLOUDS  (each page morphs into the next)
      ------------------------------------------------------------------ */
   const isCoarse = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
-  const N = isCoarse ? 34000 : 68000;
+  const N = 38000;                                   // <- number of particles
 
-  const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N), ww = new Float32Array(N);
-  const dx = new Float32Array(N), dy = new Float32Array(N), vx = new Float32Array(N), vy = new Float32Array(N);
+  const SCENES = [
+    { draw: buildMask, mode: 'dragon', yaw: .6,  bob: 7, cx: [.54, .56], cap: 'TOUCH OR GLIDE AROUND THE DRAGON', next: ['Next', '#2'] },
+    { draw: drawDuo,   mode: 'layers', yaw: .4,  bob: 0, cx: [.5, .5],   cap: '',                                  next: ['Next', '#3'] },
+    { passes: () => [{ data: drawCouchStatic(), tag: 0 }, { data: drawCouchForearm(), tag: 1 }, { data: drawCouchHead(), tag: 2 }],
+      mode: 'layers', yaw: .22, bob: 0, cx: [.5, .5], cap: 'My House. My chair. My woman', big: true, next: ['Back to start', '#1'] }
+  ];
+  const sceneFromHash = () => Math.min(SCENES.length, Math.max(1, parseInt((location.hash.match(/\d+/) || [1])[0], 10) || 1)) - 1;
 
-  function buildCloud() {
-    const data = buildMask();
+  function prepMask(data, dragon) {
     const val = new Float32Array(G * G), flat = new Uint8Array(G * G), wing = new Uint8Array(G * G), dist = new Float32Array(G * G);
     const inside = [];
     for (let i = 0; i < G * G; i++) {
-      val[i] = data[i * 4] / 255;
-      flat[i] = data[i * 4 + 1] < 40 ? 1 : 0;
-      wing[i] = (data[i * 4 + 2] < 40 && val[i] > .3) ? 1 : 0;
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+      val[i] = r / 255;
+      if (dragon) { flat[i] = g < 40 ? 1 : 0; wing[i] = (b < 40 && val[i] > .3) ? 1 : 0; }
+      else flat[i] = (r > 0 && b < r * .3) ? 1 : 0;
       if (val[i] > .3) { dist[i] = 1e4; inside.push(i); } else dist[i] = 0;
     }
     for (let y = 1; y < G - 1; y++) for (let x = 1; x < G - 1; x++) {
@@ -254,28 +463,52 @@
       const i = y * G + x; if (!dist[i]) continue;
       dist[i] = Math.min(dist[i], dist[i + 1] + 1, dist[i + G] + 1, dist[i + G + 1] + 1.414, dist[i + G - 1] + 1.414);
     }
+    const edgeD = 3.6 * G / 512;
+    let area = 0; for (const i of inside) area += val[i] * (dist[i] < edgeD ? 1 : .6);
+    return { data, val, flat, wing, dist, inside, area };
+  }
+
+  function buildCloud(sc) {
+    const dragon = sc.mode === 'dragon';
+    const passes = sc.passes ? sc.passes() : [{ data: sc.draw(), tag: 0 }];
+    const prep = passes.map(p => prepMask(p.data, dragon));
+    const total = prep.reduce((a, p) => a + p.area, 0);
+    const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N), ww = new Float32Array(N);
     const edgeD = 3.6 * G / 512, capD = 40 * G / 512;
     let n = 0;
-    while (n < N) {
-      const i = inside[(Math.random() * inside.length) | 0];
-      // outlines get extra density -> crisper, more detailed silhouette
-      if (Math.random() > val[i] * (dist[i] < edgeD ? 1 : .6)) continue;
-      const gx = i % G + Math.random(), gy = ((i / G) | 0) + Math.random();
-      const d = Math.min(dist[i], capD) / K;
-      const thick = flat[i] ? 7 : Math.sqrt(d) * 8.5;
-      px[n] = gx / G * 1000 - 500;
-      py[n] = gy / G * 1000 - 500;
-      pz[n] = (Math.random() * 2 - 1) * thick + (flat[i] ? Math.sin(gx / G * 1000 * .045) * 7 : 0);
-      if (wing[i]) {
-        const r = Math.hypot(px[n] + 500 - shoulder.x, py[n] + 500 - shoulder.y);
-        const u = Math.min(1, Math.max(0, (r - 40) / 220)); ww[n] = u * u * (3 - 2 * u);
+    passes.forEach((ps, pi) => {
+      const m = prep[pi], end = pi === passes.length - 1 ? N : n + Math.round(N * m.area / total);
+      while (n < end) {
+        const i = m.inside[(Math.random() * m.inside.length) | 0];
+        if (Math.random() > m.val[i] * (m.dist[i] < edgeD ? 1 : .6)) continue;      // outlines get extra density
+        const gx = i % G + Math.random(), gy = ((i / G) | 0) + Math.random();
+        const d = Math.min(m.dist[i], capD) / K;
+        const thick = m.flat[i] ? 7 : Math.sqrt(d) * 8.5;
+        let z = (Math.random() * 2 - 1) * thick;
+        if (dragon) { if (m.flat[i]) z += Math.sin(gx / G * 1000 * .045) * 7; }
+        else { const r = m.data[i * 4], g = m.data[i * 4 + 1]; z += Math.max(-1, Math.min(1, (g / r - .5) * 2)) * 150; }   // depth layers
+        px[n] = gx / G * 1000 - 500; py[n] = gy / G * 1000 - 500; pz[n] = z;
+        if (dragon) {
+          if (m.wing[i]) {
+            const r = Math.hypot(px[n] + 500 - shoulder.x, py[n] + 500 - shoulder.y);
+            const u = Math.min(1, Math.max(0, (r - 40) / 220)); ww[n] = u * u * (3 - 2 * u);
+          }
+        } else ww[n] = ps.tag;                                                     // 1 = his forearm, 2 = her head
+        n++;
       }
-      n++;
-    }
+    });
+    const c = { px, py, pz, ww };
+    if (dragon) c.fire = { SHY: shoulder.y - 500, MX: mouth.x - 500, MY: mouth.y - 500, DX: mouth.dx, DY: mouth.dy };
+    else if (sc.passes) c.couch = { E: toCloud(...ELBOW), Nk: toCloud(...NECK), delta: ARM_DELTA };
+    return c;
   }
-  buildCloud();
-  const SHX = shoulder.x - 500, SHY = shoulder.y - 500;
-  const MX = mouth.x - 500, MY = mouth.y - 500;
+  const clouds = [];
+  const getCloud = i => clouds[i] || (clouds[i] = buildCloud(SCENES[i]));
+
+  let cur = sceneFromHash();
+  let { px, py, pz, ww } = getCloud(cur);
+  let SHY = 0, MX = 0, MY = 0, couch = null, sceneT0 = 0;
+  const dx = new Float32Array(N), dy = new Float32Array(N), vx = new Float32Array(N), vy = new Float32Array(N);
 
   /* ------------------------------------------------------------------
      3. CANVAS, LAYOUT, POINTER, TAP MARKERS
@@ -290,7 +523,7 @@
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     const portrait = H > W * 1.05;
     const size = portrait ? Math.min(W * 1.02, H * .74) : Math.min(H * .94, W * .74);
-    CX = portrait ? W * .56 : W * .54; CY = H / 2;   // nudged right so the flame has room
+    const cxk = SCENES[cur].cx; CX = W * (portrait ? cxk[1] : cxk[0]); CY = H / 2;   // dragon is nudged right so the flame has room
     S = size / 1000;
     R = Math.max(70, size * (isCoarse ? .2 : .17));
   }
@@ -301,6 +534,8 @@
   const marks = [];                     // captured tap coordinates
   let markId = 0, lastMove = 0, lastX = 0, lastY = 0, blast = null, breathStart = -100;
   const BREATH_LEN = 2.8;
+  let breathLen = BREATH_LEN, bpow = 0, charging = false, chargeP = 0, flash = 0, shake = 0;
+  const rings = [];
 
   function setPtr(e) {
     const t = performance.now(), dt = Math.max(8, t - lastMove);
@@ -310,41 +545,246 @@
   }
   addEventListener('pointermove', setPtr);
   addEventListener('pointerdown', e => {
+    if (e.target.closest && e.target.closest('a,button')) return;      // taps on the buttons aren't touches on the art
     setPtr(e);
     const t = performance.now() / 1000;
     marks.push({ id: ++markId, sx: e.clientX, sy: e.clientY, t0: t, nz: null, best: 1e12, bz: 0 });
     if (marks.length > 8) marks.shift();
     blast = { x: e.clientX, y: e.clientY, t0: t };                        // shockwave
-    if (t - breathStart > BREATH_LEN + .6) breathStart = t;                // tap wakes the dragon: it breathes fire
+    if (cur === 0 && t - breathStart > breathLen + .6) { breathStart = t; bpow = 0; breathLen = BREATH_LEN; }   // tap wakes the dragon: it breathes fire
+    if (cur === 1) for (const f of flyers) { f.kick = t; f.pw = 0; }      // tap: both little dragons breathe fire
+    sfx.tick();
   });
-  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') ptr.active = false; });
-  addEventListener('pointercancel', () => { ptr.active = false; });
+  addEventListener('pointerup', e => { releaseCharge(); if (e.pointerType !== 'mouse') ptr.active = false; });
+  addEventListener('pointercancel', () => { releaseCharge(); ptr.active = false; });
   document.addEventListener('pointerleave', () => { ptr.active = false; });
   addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
   /* ------------------------------------------------------------------
-     4. FIRE  (small particle system living in the dragon's 3D space)
+     3b. AUDIO  (all sounds are synthesised live with WebAudio: no files to load)
+         Off until the visitor taps the speaker button (browsers block autoplay).
      ------------------------------------------------------------------ */
-  const FM = isCoarse ? 3000 : 6000;
+  const AU = { c: null, on: false, m: null, nb: null, chg: null };
+  function auInit() {
+    if (AU.c) return;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    const C = AU.c = new AC();
+    const comp = C.createDynamicsCompressor(); comp.connect(C.destination);
+    AU.m = C.createGain(); AU.m.gain.value = 0; AU.m.connect(comp);
+    const nb = AU.nb = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = nb.getChannelData(0);
+    let b = 0; for (let i = 0; i < d.length; i++) { b = (b + (Math.random() * 2 - 1) * .08) * .985; d[i] = (Math.random() * 2 - 1) * .5 + b * 6; }   // soft, slightly brown noise
+    const bed = C.createGain(); bed.gain.value = .55; bed.connect(AU.m);
+    [55, 82.41, 110.3].forEach((f, k) => {                                   // low ambient drone
+      const o = C.createOscillator(); o.type = k ? 'sine' : 'triangle'; o.frequency.value = f;
+      const g = C.createGain(); g.gain.value = [.07, .045, .02][k];
+      const l = C.createOscillator(); l.frequency.value = .06 + k * .037;
+      const lg = C.createGain(); lg.gain.value = g.gain.value * .6; l.connect(lg); lg.connect(g.gain);
+      o.connect(g); g.connect(bed); o.start(); l.start();
+    });
+    const w = C.createBufferSource(); w.buffer = nb; w.loop = true;            // night wind
+    const wf = C.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = .6;
+    const wg = C.createGain(); wg.gain.value = .05;
+    const wl = C.createOscillator(); wl.frequency.value = .11; const wlg = C.createGain(); wlg.gain.value = 220; wl.connect(wlg); wlg.connect(wf.frequency);
+    w.connect(wf); wf.connect(wg); wg.connect(bed); w.start(); wl.start();
+    const co = C.createOscillator(); co.type = 'sawtooth'; co.frequency.value = 70;       // charge-up voice
+    const cf = C.createBiquadFilter(); cf.type = 'lowpass'; cf.frequency.value = 300;
+    const cg = C.createGain(); cg.gain.value = 0; co.connect(cf); cf.connect(cg); cg.connect(AU.m); co.start();
+    AU.chg = { o: co, f: cf, g: cg };
+  }
+  function auSet(on) {
+    AU.on = on;
+    if (on) { auInit(); if (!AU.c) { AU.on = false; return; } AU.c.resume(); AU.m.gain.setTargetAtTime(.9, AU.c.currentTime, .15); }
+    else if (AU.c) { AU.m.gain.setTargetAtTime(0, AU.c.currentTime, .08); AU.chg.g.gain.setTargetAtTime(0, AU.c.currentTime, .05); }
+  }
+  function noise(dur, type, f0, f1, q, vol, att, delay) {
+    if (!AU.on) return;
+    const C = AU.c, t = C.currentTime + (delay || 0), s = C.createBufferSource(); s.buffer = AU.nb; s.loop = true;
+    const f = C.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    const g = C.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, vol), t + att); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(AU.m); s.start(t, Math.random()); s.stop(t + dur + .05);
+  }
+  function tone(f0, f1, dur, vol, type) {
+    if (!AU.on) return;
+    const C = AU.c, t = C.currentTime, o = C.createOscillator(); o.type = type || 'sine';
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = C.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g); g.connect(AU.m); o.start(t); o.stop(t + dur + .05);
+  }
+  const sfx = {
+    flap() { noise(.6, 'lowpass', 260, 900, .8, .16, .2); tone(80, 45, .4, .16); },
+    fire(len, p, v) { v = v || 1; noise(len + .5, 'bandpass', 500 + p * 300, 1500 + p * 500, .7, (.12 + .12 * p) * v, .12); noise(len + .4, 'lowpass', 420, 160, .5, (.16 + .14 * p) * v, .1); },
+    tick() { tone(920, 520, .09, .05, 'triangle'); },
+    boom(p) { tone(130, 26, 1.6, .5 + .3 * p); noise(1.8, 'lowpass', 2600, 90, .6, .45 + .3 * p, .02); noise(2.6, 'bandpass', 900, 200, .4, .22 * p, .05, .1); }
+  };
+  function auCharge(p) {
+    if (!AU.chg || !AU.on) return;
+    const t = AU.c.currentTime;
+    AU.chg.o.frequency.setTargetAtTime(60 + p * 340, t, .06);
+    AU.chg.f.frequency.setTargetAtTime(200 + p * 1800, t, .06);
+    AU.chg.g.gain.setTargetAtTime(p > 0 ? .03 + .1 * p : 0, t, .05);
+  }
+  const sndEl = document.getElementById('snd');
+  sndEl.addEventListener('click', () => { auSet(!AU.on); sndEl.setAttribute('aria-pressed', AU.on); sndEl.classList.toggle('on', AU.on); if (AU.on) sfx.tick(); });
+  document.addEventListener('visibilitychange', () => { if (!AU.c) return; if (document.hidden) AU.c.suspend(); else if (AU.on) AU.c.resume(); });
+
+  /* ------------------------------------------------------------------
+     3c. CHARGE BUTTON: hold to charge, release for a big blast
+     ------------------------------------------------------------------ */
+  const chgEl = document.getElementById('charge'), chgFill = chgEl.querySelector('i'), chgTxt = chgEl.querySelector('b');
+  let chgLabel = '';
+  const mouthScr = { x: 0, y: 0 };
+  function startCharge(e) {
+    if (cur === 2 || charging) return;
+    if (e && e.preventDefault) e.preventDefault();
+    charging = true; chargeP = 0;
+  }
+  function releaseCharge() {
+    if (!charging) return;
+    charging = false;
+    const t = performance.now() / 1000, p = chargeP; chargeP = 0; auCharge(0);
+    if (p < .14) {                                                   // quick tap on the button = a normal breath
+      if (cur === 0 && t - breathStart > breathLen + .6) { breathStart = t; bpow = 0; breathLen = BREATH_LEN; }
+      if (cur === 1) for (const f of flyers) { f.kick = t; f.pw = 0; }
+      return;
+    }
+    bigBlast(t, p);
+  }
+  function bigBlast(t, p) {
+    if (cur === 0) {
+      breathStart = t; bpow = p; breathLen = BREATH_LEN * (1 + .7 * p);
+      const n = Math.round(30 + 50 * p);
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.283, sp = .8 + Math.random() * 3.4;
+        puff(mouthScr.x + (Math.random() - .5) * 30, mouthScr.y + (Math.random() - .5) * 30, Math.cos(a) * sp, Math.sin(a) * sp - .3,
+             (16 + Math.random() * 22) * S * 2, 100 + Math.random() * 90, .26, .9);
+      }
+    } else if (cur === 1) {
+      flyers.forEach((f, k) => {
+        f.kick = t; f.pw = p;
+        const q = flyerPos(f, t);
+        for (let i = 0; i < 22; i++) { const a = Math.random() * 6.283, sp = .4 + Math.random() * 1.6; puff(q[0], q[1], Math.cos(a) * sp, Math.sin(a) * sp, 8 + Math.random() * 10, 80 + Math.random() * 60, .22, .8); }
+      });
+    }
+  }
+  chgEl.addEventListener('pointerdown', startCharge);
+  chgEl.addEventListener('contextmenu', e => e.preventDefault());
+  chgEl.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); startCharge(); } });
+  chgEl.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') releaseCharge(); });
+  chgEl.addEventListener('blur', () => releaseCharge());
+
+  /* ------------------------------------------------------------------
+     3d. NIGHT SKY: a faint Milky Way band + stars (pre-rendered once per size)
+     ------------------------------------------------------------------ */
+  let sky = null, skyW = 0, skyH = 0, skyA = 1, twkA = null, twkB = null;
+  function buildSky() {
+    skyW = cv.width; skyH = cv.height;
+    sky = document.createElement('canvas'); sky.width = skyW; sky.height = skyH;
+    const g = sky.getContext('2d'), w = skyW, h = skyH, u = Math.min(w, h);
+    let s = 1337; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const ang = w > h ? -.5 : -1.2, dxv = Math.cos(ang), dyv = Math.sin(ang), cx = w * .5, cy = h * .46, L = Math.hypot(w, h) * .62;
+    const COLS = ['206,198,236', '236,208,166', '172,190,236', '244,226,200'];
+    g.globalCompositeOperation = 'lighter';
+    for (let k = -2; k <= 2; k++) {                                          // soft nebula glow along the band
+      const x = cx + dxv * k * L * .38, y = cy + dyv * k * L * .38, r = u * (.5 - Math.abs(k) * .05);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${COLS[(k + 2) % 2 ? 1 : 0]},.085)`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const n = Math.min(15000, Math.round(w * h / (DPR * DPR) / 70));
+    for (let i = 0; i < n; i++) {                                            // dense star dust
+      const tt = (rnd() * 2 - 1) * L, off = (rnd() + rnd() + rnd() - 1.5) * u * .34;
+      const x = cx + dxv * tt - dyv * off, y = cy + dyv * tt + dxv * off;
+      const core = Math.max(0, 1 - Math.abs(off) / (u * .42));
+      g.fillStyle = `rgba(${COLS[(rnd() * 4) | 0]},${(.1 + .5 * rnd() * (.25 + core)).toFixed(3)})`;
+      const z = (.5 + rnd() * .9) * DPR; g.fillRect(x, y, z, z);
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = 'rgba(7,6,5,.32)'; g.lineCap = 'round';                  // dark dust lane
+    for (let j = 0; j < 3; j++) {
+      g.lineWidth = u * (.012 + j * .008); g.beginPath();
+      for (let k = -10; k <= 10; k++) {
+        const tt = k / 10 * L, off = (j - 1) * u * .035 + Math.sin(k * 1.3 + j) * u * .018;
+        const x = cx + dxv * tt - dyv * off, y = cy + dyv * tt + dxv * off; k === -10 ? g.moveTo(x, y) : g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 260; i++) {                                          // field stars
+      const z = (.5 + Math.pow(rnd(), 3) * 1.8) * DPR; g.fillStyle = `rgba(255,240,215,${(.2 + .6 * rnd()).toFixed(2)})`; g.fillRect(rnd() * w, rnd() * h, z, z);
+    }
+    for (let i = 0; i < 12; i++) {                                           // a few bright ones with a glow
+      const x = rnd() * w, y = rnd() * h, r = 9 * DPR, gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,236,205,.55)'); gr.addColorStop(1, 'rgba(255,220,180,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+      g.fillStyle = 'rgba(255,248,235,.9)'; g.fillRect(x - DPR * .6, y - DPR * .6, DPR * 1.3, DPR * 1.3);
+    }
+    twkA = new Path2D(); twkB = new Path2D();
+    for (let i = 0; i < 44; i++) (i & 1 ? twkA : twkB).rect(rnd() * w, rnd() * h, 1.6 * DPR, 1.6 * DPR);
+  }
+
+  /* ------------------------------------------------------------------
+     4. FIRE  (small particle system living in the dragon's 3D space) + SMOKE (screen space)
+     ------------------------------------------------------------------ */
+  const FM = isCoarse ? 4500 : 9000;
   const fx = new Float32Array(FM), fy = new Float32Array(FM), fz = new Float32Array(FM);
   const fvx = new Float32Array(FM), fvy = new Float32Array(FM), fvz = new Float32Array(FM);
   const fl = new Float32Array(FM), fm = new Float32Array(FM).fill(1);
   let fHead = 0;
-  function emit(n) {
+  function emit(n, pw, spm) {
+    const spd = (1 + .8 * pw) * (spm || 1), spread = .42 + .25 * pw;
     for (let k = 0; k < n; k++) {
       const i = fHead; fHead = (fHead + 1) % FM;
-      const a = (Math.random() - .5) * .42, ca = Math.cos(a), sa = Math.sin(a);
+      const a = (Math.random() - .5) * spread, ca = Math.cos(a), sa = Math.sin(a);
       const dxx = mouth.dx * ca - mouth.dy * sa, dyy = mouth.dx * sa + mouth.dy * ca;
-      const sp = (isCoarse ? .8 : 1) * (6 + Math.random() * 11);
-      fx[i] = MX + (Math.random() - .5) * 10; fy[i] = MY + (Math.random() - .5) * 10; fz[i] = (Math.random() - .5) * 16;
+      const sp = (isCoarse ? .8 : 1) * (6 + Math.random() * 11) * spd;
+      fx[i] = MX + (Math.random() - .5) * (10 + 14 * pw); fy[i] = MY + (Math.random() - .5) * (10 + 14 * pw); fz[i] = (Math.random() - .5) * (16 + 14 * pw);
       fvx[i] = dxx * sp; fvy[i] = dyy * sp; fvz[i] = (Math.random() - .5) * 5;
-      fm[i] = fl[i] = 38 + Math.random() * 42;
+      fm[i] = fl[i] = (38 + Math.random() * 42) * (1 + .35 * pw);
     }
   }
   const FIRE_RGB = ['255,248,215', '255,206,100', '255,138,38', '214,66,18', '120,58,40'];
   const FIRE_A   = [.95, .85, .7, .5, .26];
   const FIRE_SZ  = [1.3, 1.7, 2.2, 2.5, 2.1];
   const fpaths = [0, 0, 0, 0, 0];
+
+  const SMN = isCoarse ? 260 : 520;
+  const smx = new Float32Array(SMN), smy = new Float32Array(SMN), smvx = new Float32Array(SMN), smvy = new Float32Array(SMN);
+  const sml = new Float32Array(SMN), smm = new Float32Array(SMN).fill(1), smr = new Float32Array(SMN), sma = new Float32Array(SMN), smh = new Float32Array(SMN);
+  let smHead = 0;
+  function puff(x, y, vx, vy, r, life, a, h) {
+    const i = smHead; smHead = (smHead + 1) % SMN;
+    smx[i] = x; smy[i] = y; smvx[i] = vx; smvy[i] = vy; smr[i] = r; sml[i] = smm[i] = life; sma[i] = a; smh[i] = h;
+  }
+  const mkSprite = rgb => {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(.45, `rgba(${rgb},.45)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return c;
+  };
+  const SPR_SMOKE = mkSprite('112,98,90'), SPR_EMBER = mkSprite('255,140,50');
+  function drawSmoke(dtf, mx, my, on) {
+    const drag = Math.pow(.972, dtf);
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < SMN; i++) {
+      if (sml[i] <= 0) continue;
+      sml[i] -= dtf;
+      smvx[i] = smvx[i] * drag + (Math.random() - .5) * .12 * dtf; smvy[i] = smvy[i] * drag + ((Math.random() - .5) * .1 - .018) * dtf;
+      if (on) { const rx = smx[i] - mx, ry = smy[i] - my, d2 = rx * rx + ry * ry; if (d2 < R * R) { const d = Math.sqrt(d2) + .001, f = 1 - d / R; smvx[i] += rx / d * f * .5 * dtf; smvy[i] += ry / d * f * .5 * dtf; } }
+      smx[i] += smvx[i] * dtf; smy[i] += smvy[i] * dtf;
+      const u = 1 - sml[i] / smm[i], r = smr[i] * (1 + u * 2.6) * DPR, a = sma[i] * Math.min(1, u * 7) * Math.pow(1 - u, 1.4);
+      if (a < .004) continue;
+      ctx.globalAlpha = a; ctx.drawImage(SPR_SMOKE, smx[i] * DPR - r, smy[i] * DPR - r, r * 2, r * 2);
+    }
+    ctx.globalCompositeOperation = 'lighter';                                  // young smoke is lit orange from below
+    for (let i = 0; i < SMN; i++) {
+      if (sml[i] <= 0 || smh[i] <= 0) continue;
+      const u = 1 - sml[i] / smm[i]; if (u > .35) continue;
+      const r = smr[i] * (1 + u * 2.6) * DPR * .9;
+      ctx.globalAlpha = smh[i] * (1 - u / .35) * .3; ctx.drawImage(SPR_EMBER, smx[i] * DPR - r, smy[i] * DPR - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
 
   /* ------------------------------------------------------------------
      5. RENDER LOOP
@@ -354,16 +794,122 @@
     dx[i] = Math.cos(a) * r; dy[i] = Math.sin(a) * r;
   }
   const TAN = '214,176,132', TAN_LIGHT = '238,210,172';
+  const HOT = ['244,188,120', '255,152,62', '255,112,34'];                      // orange tint for particles near a flame
   const FOCAL = 1500, ALPHAS = [.5, .68, .85, 1], ZR = 170;
   const fmt = n => (n >= 0 ? '+' : '') + n.toFixed(2);
-  const paths = [0, 0, 0, 0];
-  let last = 0;
+  const paths = [0, 0, 0, 0], hotp = [0, 0, 0];
+  let last = 0, prevFs = 0, soundFor = -1;
+
+  /* ------------------------------------------------------------------
+     5b. PAGE 2 SKY: two small dragons flying high, banking and breathing fire
+         (they reuse a slice of the big dragon's particle cloud, scaled down)
+     ------------------------------------------------------------------ */
+  const MINI_N = isCoarse ? 1500 : 2200;
+  let mini = null;
+  const flyers = [
+    { ax: .33, w1: .37, p1: .5,  w2: 1.1, p2: 0, yo: 0,  w3: .61, p3: 1, w4: 1.7, sc: 1,   boff: .8, psi: 0,       kick: -99, pw: 0, on: false },
+    { ax: .34, w1: .29, p1: 3.4, w2: .9,  p2: 2, yo: .55, w3: .5, p3: 3, w4: 1.3, sc: .84, boff: 3.6, psi: Math.PI, kick: -99, pw: 0, on: false }
+  ];
+  const MF = isCoarse ? 1800 : 2800;                      // little fire pool (screen space)
+  const mfx = new Float32Array(MF), mfy = new Float32Array(MF), mfvx = new Float32Array(MF), mfvy = new Float32Array(MF);
+  const mfl = new Float32Array(MF), mfm = new Float32Array(MF).fill(1), mfs = new Float32Array(MF).fill(1);
+  let mfHead = 0;
+  const mpaths = [0, 0, 0, 0, 0];
+
+  function flyerPos(f, t) {
+    const portrait = H > W * 1.05;
+    const skyY = portrait ? H * .17 : H * .15, amp = portrait ? H * .065 : H * .035;
+    return [W * .5 + W * f.ax * Math.sin(f.w1 * t + f.p1) + W * .05 * Math.sin(f.w2 * t + f.p2),
+            skyY + f.yo * amp + amp * Math.sin(f.w3 * t + f.p3) + amp * .35 * Math.sin(f.w4 * t)];
+  }
+
+  function drawFlyers(t, dtf) {
+    if (!mini) return;
+    const fade = Math.min(1, Math.max(0, (t - sceneT0 - .5) / 1.3));
+    const targetW = Math.max(64, Math.min(100, Math.min(W, H) * .2));
+    const base = targetW / 850;
+    const near = new Path2D(), far = new Path2D();
+    const sz = 1.15 * DPR;
+    flyers.forEach((f, k) => {
+      const p0 = flyerPos(f, t), p1 = flyerPos(f, t + .06);
+      const vx = (p1[0] - p0[0]) / .06, vy = (p1[1] - p0[1]) / .06;
+      const target = vx < 0 ? 0 : Math.PI;                              // face the way it flies (turns through a 3D yaw)
+      f.psi += (target - f.psi) * Math.min(1, dtf * .07);
+      const cs = Math.cos(f.psi), sn = Math.sin(f.psi);
+      const beta = Math.max(-.6, Math.min(.6, Math.atan2(vy, Math.abs(vx) + 1)));     // pitch follows climb / dive
+      const phi = -beta * cs + (k ? -.06 : .06) * Math.sin(t * .9 + k);               // + a little roll wobble
+      const cf = Math.cos(phi), sf = Math.sin(phi), Sm = base * f.sc;
+      const flap = .55 * Math.sin(t * 12.5 + k * 1.9) + .18;
+      const bob = Math.sin(t * 12.5 + k * 1.9 + 1.2) * 1.8;
+      const xf = (lx, ly, lz) => {
+        const x1 = lx * cs + lz * sn, z1 = -lx * sn + lz * cs;
+        return [p0[0] + (x1 * cf - ly * sf) * Sm, p0[1] + bob + (x1 * sf + ly * cf) * Sm, z1];
+      };
+      for (let i = 0; i < MINI_N; i++) {
+        let lx = mini.px[i], ly = mini.py[i], lz = mini.pz[i];
+        const w = mini.ww[i];
+        if (w > 0) { const a = flap * w, ca = Math.cos(a), sa = Math.sin(a), ry = ly - mini.SHY; ly = mini.SHY + ry * ca - lz * sa; lz = ry * sa + lz * ca; }
+        const q = xf(lx, ly, lz);
+        (q[2] * (cs >= 0 ? 1 : -1) < 0 ? near : far).rect(q[0] * DPR, q[1] * DPR, sz, sz);
+      }
+      // --- fire: each breathes in bursts (every ~6 s), or right away when tapped / when the charge button is released
+      const dur = 1.7 + 1.1 * f.pw;
+      const cyc = (t + f.boff) % 6.2, burst = cyc < 1.7 ? Math.sin(cyc / 1.7 * Math.PI) : 0;
+      const kk = t - f.kick, live = kk >= 0 && kk < dur, kick = live ? Math.sin(kk / dur * Math.PI) : 0;
+      const pw = live ? f.pw : 0;
+      const env = Math.max(burst, kick) * fade;
+      if (env > .05 && Math.abs(cs) > .55) {
+        if (!f.on) { f.on = true; sfx.fire(1.5, pw, .4); }
+        const m = xf(mini.MX, mini.MY, 0), m2 = xf(mini.MX + mini.DX * 40, mini.MY + mini.DY * 40, 0);
+        const dl = Math.hypot(m2[0] - m[0], m2[1] - m[1]) || 1, dxn = (m2[0] - m[0]) / dl, dyn = (m2[1] - m[1]) / dl;
+        const n = Math.round(env * 10 * (1 + 2.2 * pw) * dtf * (isCoarse ? .8 : 1));
+        for (let j = 0; j < n; j++) {
+          const i = mfHead; mfHead = (mfHead + 1) % MF;
+          const a = (Math.random() - .5) * (.5 + .3 * pw), ca = Math.cos(a), sa = Math.sin(a), sp = (1.9 + Math.random() * 2.2) * (1 + .7 * pw);
+          mfx[i] = m[0] + (Math.random() - .5) * 2; mfy[i] = m[1] + (Math.random() - .5) * 2;
+          mfvx[i] = (dxn * ca - dyn * sa) * sp + vx * .012; mfvy[i] = (dxn * sa + dyn * ca) * sp + vy * .012;
+          mfm[i] = mfl[i] = (24 + Math.random() * 22) * (1 + .4 * pw); mfs[i] = 1 + .9 * pw;
+        }
+        if (Math.random() < (.1 + .12 * pw) * dtf) puff(m[0] + dxn * 14, m[1] + dyn * 14, dxn * 1.1, dyn * 1.1 - .3, 4 + pw * 6, 70 + 40 * pw, .2, .6);
+        mini.glow = mini.glow || []; mini.glow[k] = { x: m[0], y: m[1], e: env, pw };
+      } else { if (env < .02) f.on = false; if (mini.glow) mini.glow[k] = null; }
+    });
+    ctx.fillStyle = `rgba(${TAN},${.9 * fade})`; ctx.fill(near);
+    ctx.fillStyle = `rgba(${TAN},${.5 * fade})`; ctx.fill(far);
+  }
+
+  function drawMiniFire(dtf) {
+    for (let k = 0; k < 5; k++) mpaths[k] = new Path2D();
+    const drag = Math.pow(.975, dtf);
+    let any = false;
+    for (let i = 0; i < MF; i++) {
+      if (mfl[i] <= 0) continue;
+      any = true;
+      mfl[i] -= dtf;
+      mfvx[i] = mfvx[i] * drag + (Math.random() - .5) * .22 * dtf;
+      mfvy[i] = mfvy[i] * drag + ((Math.random() - .5) * .22 - .03) * dtf;
+      mfx[i] += mfvx[i] * dtf; mfy[i] += mfvy[i] * dtf;
+      const u = 1 - mfl[i] / mfm[i], bk = u < .14 ? 0 : u < .38 ? 1 : u < .62 ? 2 : u < .82 ? 3 : 4, s = FIRE_SZ[bk] * DPR * .75 * mfs[i];
+      mpaths[bk].rect(mfx[i] * DPR - s / 2, mfy[i] * DPR - s / 2, s, s);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    if (mini && mini.glow) for (const g of mini.glow) if (g) {                                   // soft glow at each mouth
+      const r = 30 * DPR * (.5 + g.e * .5) * (1 + g.pw * 1.4), gg = ctx.createRadialGradient(g.x * DPR, g.y * DPR, 0, g.x * DPR, g.y * DPR, r);
+      gg.addColorStop(0, `rgba(255,160,60,${(.3 + .2 * g.pw) * g.e})`); gg.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = gg; ctx.fillRect(g.x * DPR - r, g.y * DPR - r, r * 2, r * 2);
+    }
+    if (any) for (let k = 0; k < 5; k++) { ctx.fillStyle = `rgba(${FIRE_RGB[k]},${FIRE_A[k]})`; ctx.fill(mpaths[k]); }
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   function frame(now) {
     requestAnimationFrame(frame);
     if (now - last < 14.5) return;                       // cap at ~60 fps so physics is steady on 120 Hz screens
+    const dtf = Math.min(3, (now - last) / 16.667);      // frame-time scale: slow devices still settle at the same real-world speed
     last = now;
+    const damp = Math.pow(.93, dtf), fdrag = Math.pow(.982, dtf);
     const t = now / 1000;
+    if (skyW !== cv.width || skyH !== cv.height) buildSky();
 
     // ---- pointer (ghost demo until the visitor touches it)
     let mx = ptr.x, my = ptr.y, pvx = ptr.vx, pvy = ptr.vy, on = ptr.active;
@@ -374,39 +920,82 @@
     }
     ptr.vx *= .85; ptr.vy *= .85;
 
+    // ---- charge button
+    if (charging) chargeP = Math.min(1, chargeP + dtf / 60 / 2.2);
+    if (charging) auCharge(chargeP);
+    chgFill.style.transform = `scaleX(${chargeP.toFixed(3)})`;
+    const lab = chargeP > .97 ? 'Release!' : 'Hold to charge';
+    if (lab !== chgLabel) { chgLabel = lab; chgTxt.textContent = lab; chgEl.classList.toggle('full', chargeP > .97); }
+
     // ---- breathing / fire timeline
-    if (!reduce && t > 2.2 && t - breathStart > 10) breathStart = t;
-    const bu = (t - breathStart) / BREATH_LEN;
-    const env = (bu < 0 || bu > 1) ? 0 : Math.min(1, bu / .14) * Math.min(1, (1 - bu) / .25);
+    const SC = SCENES[cur], fireOn = cur === 0;
+    // page 3: his hand slowly reaches for her shoulder, rests there, then returns (loops every 10 s)
+    let armA = 0, headA = 0;
+    if (couch) {
+      const sm = v => v * v * (3 - 2 * v), u = (t - sceneT0) % 10;
+      const reach = u < 2.2 ? 0 : u < 4.7 ? sm((u - 2.2) / 2.5) : u < 7.5 ? 1 : u < 9.3 ? 1 - sm((u - 7.5) / 1.8) : 0;
+      const pat = (u > 4.9 && u < 7.3) ? Math.sin((u - 4.9) * 8) * .028 * Math.min(1, (u - 4.9) / .4, (7.3 - u) / .4) : 0;
+      armA = reach * couch.delta + pat; headA = reach * .11;
+    }
+    if (fireOn && !reduce && t > 2.2 && t - breathStart > 10) { breathStart = t; bpow = 0; breathLen = BREATH_LEN; }
+    const bu = (t - breathStart) / breathLen;
+    const env = (!fireOn || bu < 0 || bu > 1) ? 0 : Math.min(1, bu / .14) * Math.min(1, (1 - bu) / .25);
+    if (fireOn && bu >= 0 && bu < .3 && soundFor !== breathStart) { soundFor = breathStart; sfx.fire(breathLen, bpow); }
     const inhale = (bu > -.18 && bu < 0) ? 1 + bu / .18 : 0;               // chest swells just before the flame
-    const chest = 1 + (reduce ? 0 : .012 * Math.sin(t * 1.5)) + .022 * (env > 0 ? 1 : inhale);
+    const chest = 1 + (reduce ? 0 : .012 * Math.sin(t * 1.5)) + .022 * (env > 0 ? 1 : inhale) + .045 * chargeP * (fireOn ? 1 : .3);
 
     // ---- wing flap + body bob
     const flapAmp = reduce ? 0 : .42 * (.75 + .25 * Math.sin(t * .5)) * (1 - .55 * env);
     const phi = flapAmp * Math.sin(t * 2.2) + .1;
-    const bob = reduce ? 0 : Math.sin(t * 2.2 + .7) * 7;
+    const fs = Math.sin(t * 2.2); if (fireOn && prevFs < 0 && fs >= 0 && t > 1) sfx.flap(); prevFs = fs;
+    const bob = reduce ? 0 : Math.sin(t * 2.2 + .7) * SC.bob + (chargeP > 0 ? (Math.random() - .5) * chargeP * 3 : 0);
 
-    const yaw = reduce ? 0 : Math.sin(t * .42) * .6;
+    const yaw = reduce ? 0 : Math.sin(t * .42) * SC.yaw;
     const pitch = reduce ? 0 : Math.sin(t * .31 + 1) * .16;
     const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const sc = S * chest, R2 = R * R, size = (isCoarse ? 1.25 : 1.05) * DPR;
+    const sc = S * chest, R2 = R * R, size = (isCoarse ? 1.4 : 1.35) * DPR;
 
-    // tap shockwave (strong, short, wide)
+    // where the dragon's mouth is on screen
+    if (fireOn) {
+      const m0x = MX * cyw, z1m = -MX * syw, m0y = MY * cp - z1m * sp, ppm = FOCAL / (FOCAL + MY * sp + z1m * cp);
+      mouthScr.x = CX + m0x * sc * ppm; mouthScr.y = CY + m0y * sc * ppm;
+    }
+
+    // ---- light sources: nearby particles pick up an orange glow while a flame burns (bigger when charged)
+    const lights = [];
+    if (fireOn) {
+      const I = Math.max(env * (.5 + .8 * bpow), chargeP * .55);
+      if (I > .02) lights.push({ x: mouthScr.x, y: mouthScr.y, r: S * 600 * (1 + (env > 0 ? bpow * 1.2 : 0) + chargeP * .5), i: I });
+    } else if (cur === 1 && mini) {
+      if (mini.glow) for (const g of mini.glow) if (g) lights.push({ x: g.x, y: g.y, r: H * .95 * (1 + g.pw * .9), i: g.e * (.45 + .85 * g.pw) });
+      if (chargeP > 0) for (const f of flyers) { const q = flyerPos(f, t); lights.push({ x: q[0], y: q[1], r: H * .95, i: chargeP * .5 }); }
+    }
+    for (const L of lights) L.r2 = L.r * L.r;
+    const nl = lights.length;
+
+    // tap shockwave (strong, short, wide) -- the big blast reuses it with a larger radius
     let bl = null;
-    if (blast) { const age = t - blast.t0; if (age < .2) bl = blast; else blast = null; }
-    const BR = R * 1.7, BR2 = BR * BR;
+    if (blast) { const age = t - blast.t0; if (age < (blast.dur || .2)) bl = blast; else blast = null; }
+    const BR = R * 1.7 * (bl ? (bl.k || 1) : 1), BR2 = BR * BR, bf = bl ? (bl.f || 1) : 1;
 
     const pend = marks.find(m => m.nz === null);                 // find real depth under the tap
     let liveBest = 1e12, liveZ = 0;
 
     for (let k = 0; k < 4; k++) paths[k] = new Path2D();
+    for (let k = 0; k < 3; k++) hotp[k] = new Path2D();
 
     for (let i = 0; i < N; i++) {
       let x0 = px[i], y0 = py[i] + bob, z0 = pz[i];
       const w = ww[i];
-      if (w > 0) {                                           // wings rotate about the shoulder
-        const a = phi * w, ca = Math.cos(a), sa = Math.sin(a), ry = y0 - SHY;
-        y0 = SHY + ry * ca - z0 * sa; z0 = ry * sa + z0 * ca;
+      if (w > 0) {
+        if (couch) {                                         // page 3: forearm swings about the elbow, head tilts about the neck
+          const a = w === 1 ? armA : headA, pv = w === 1 ? couch.E : couch.Nk;
+          const ca = Math.cos(a), sa = Math.sin(a), rx = x0 - pv[0], ry = y0 - pv[1];
+          x0 = pv[0] + rx * ca - ry * sa; y0 = pv[1] + rx * sa + ry * ca;
+        } else {                                             // dragon: wings rotate about the shoulder
+          const a = phi * w, ca = Math.cos(a), sa = Math.sin(a), ry = y0 - SHY;
+          y0 = SHY + ry * ca - z0 * sa; z0 = ry * sa + z0 * ca;
+        }
       }
       const x1 = x0 * cyw + z0 * syw, z1 = -x0 * syw + z0 * cyw;
       const y1 = y0 * cp - z1 * sp, z2 = y0 * sp + z1 * cp;
@@ -418,8 +1007,8 @@
         const rx = X - mx, ry2 = Y - my, d2 = rx * rx + ry2 * ry2;
         if (d2 < R2) {
           const d = Math.sqrt(d2) + .001, f = 1 - d / R, ff = f * f, push = ff * R * .06;
-          vx[i] += rx / d * push + (Math.random() - .5) * ff * R * .09 + pvx * ff * .12;
-          vy[i] += ry2 / d * push + (Math.random() - .5) * ff * R * .09 + pvy * ff * .12;
+          vx[i] += (rx / d * push + (Math.random() - .5) * ff * R * .09 + pvx * ff * .12) * dtf;
+          vy[i] += (ry2 / d * push + (Math.random() - .5) * ff * R * .09 + pvy * ff * .12) * dtf;
         }
         if (ptr.real && d2 < liveBest) { liveBest = d2; liveZ = z2; }
       }
@@ -427,36 +1016,66 @@
         const rx = X - bl.x, ry2 = Y - bl.y, d2 = rx * rx + ry2 * ry2;
         if (d2 < BR2) {
           const d = Math.sqrt(d2) + .001, f = 1 - d / BR, ff = f * f;
-          vx[i] += rx / d * ff * R * .10 + (Math.random() - .5) * ff * R * .05;
-          vy[i] += ry2 / d * ff * R * .10 + (Math.random() - .5) * ff * R * .05;
+          vx[i] += (rx / d * ff * R * .10 * bf + (Math.random() - .5) * ff * R * .05 * bf) * dtf;
+          vy[i] += (ry2 / d * ff * R * .10 * bf + (Math.random() - .5) * ff * R * .05 * bf) * dtf;
         }
       }
       if (pend) { const rx = X - pend.sx, ry2 = Y - pend.sy, d2 = rx * rx + ry2 * ry2; if (d2 < pend.best) { pend.best = d2; pend.bz = z2; } }
 
-      vx[i] = (vx[i] - dx[i] * .011) * .93;
-      vy[i] = (vy[i] - dy[i] * .011) * .93;
-      dx[i] += vx[i]; dy[i] += vy[i];
+      vx[i] = (vx[i] - dx[i] * .011 * dtf) * damp;
+      vy[i] = (vy[i] - dy[i] * .011 * dtf) * damp;
+      dx[i] += vx[i] * dtf; dy[i] += vy[i] * dtf;
 
-      let b = ((z2 + ZR) / (2 * ZR) * 4) | 0; b = b < 0 ? 0 : b > 3 ? 3 : b;
+      let h = 0;
+      if (nl) for (let q = 0; q < nl; q++) {
+        const L = lights[q], rx = X - L.x, ry2 = Y - L.y, d2 = rx * rx + ry2 * ry2;
+        if (d2 < L.r2) { const f = 1 - Math.sqrt(d2) / L.r; h += f * f * L.i * 1.2; }
+      }
+      if (h > .1) { hotp[h > .55 ? 2 : h > .28 ? 1 : 0].rect((bx + dx[i]) * DPR, (by + dy[i]) * DPR, size, size); continue; }
+      let b = ((z2 + ZR) / (2 * ZR) * 4) | 0; b = b < 0 ? 0 : b > 3 ? 3 : b; b = 3 - b;          // nearer = brighter
       paths[b].rect((bx + dx[i]) * DPR, (by + dy[i]) * DPR, size, size);
     }
     if (pend) { pend.nz = pend.best < 90 * 90 ? pend.bz / 500 : 0; }
 
-    // ---- paint dragon
+    // ---- paint: night sky, then the particles
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#070605'; ctx.fillRect(0, 0, cv.width, cv.height);
+    skyA += ((cur === 2 ? 0 : 1) - skyA) * Math.min(1, .04 * dtf);          // indoors (page 3) the stars fade away
+    if (sky && skyA > .01) {
+      ctx.globalAlpha = skyA * .85; ctx.drawImage(sky, 0, 0);
+      if (twkA) {
+        ctx.globalAlpha = skyA * (.35 + .4 * Math.sin(t * 1.3)); ctx.fillStyle = 'rgb(255,238,208)'; ctx.fill(twkA);
+        ctx.globalAlpha = skyA * (.35 + .4 * Math.sin(t * 1.3 + 2.4)); ctx.fill(twkB);
+      }
+      ctx.globalAlpha = 1;
+    }
     for (let b = 0; b < 4; b++) { ctx.fillStyle = `rgba(${TAN},${ALPHAS[b]})`; ctx.fill(paths[b]); }
+    if (nl) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const L of lights) {                                                // warm ambient light around each flame
+        const gr = ctx.createRadialGradient(L.x * DPR, L.y * DPR, 0, L.x * DPR, L.y * DPR, L.r * .55 * DPR);
+        gr.addColorStop(0, `rgba(255,120,40,${Math.min(.2, .09 * L.i)})`); gr.addColorStop(1, 'rgba(255,90,20,0)');
+        ctx.fillStyle = gr; ctx.fillRect((L.x - L.r * .55) * DPR, (L.y - L.r * .55) * DPR, L.r * 1.1 * DPR, L.r * 1.1 * DPR);
+      }
+      for (let k = 0; k < 3; k++) { ctx.fillStyle = `rgba(${HOT[k]},.95)`; ctx.fill(hotp[k]); }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // ---- smoke (behind the flames)
+    drawSmoke(dtf, mx, my, on);
 
     // ---- fire
-    if (env > 0) emit(Math.round(env * (isCoarse ? 24 : 42) * (.7 + Math.random() * .6)));
+    if (env > 0) emit(Math.round(env * (isCoarse ? 24 : 42) * (1 + 2.2 * bpow) * (.7 + Math.random() * .6) * dtf), bpow);
+    else if (fireOn && chargeP > .05) emit(Math.round(chargeP * 5 * dtf * (Math.random() * 1.4)), 0, .35);      // a little flame licks the mouth while charging
     for (let k = 0; k < 5; k++) fpaths[k] = new Path2D();
+    const fsz = fireOn ? 1 + .45 * bpow : 1;
     for (let i = 0; i < FM; i++) {
       if (fl[i] <= 0) continue;
-      fl[i] -= 1;
-      fvx[i] = fvx[i] * .982 + (Math.random() - .5) * .9;
-      fvy[i] = fvy[i] * .982 + (Math.random() - .5) * .9 - .04;     // flames curl upward
-      fvz[i] = fvz[i] * .98 + (Math.random() - .5) * .5;
-      fx[i] += fvx[i]; fy[i] += fvy[i]; fz[i] += fvz[i];
+      fl[i] -= dtf;
+      fvx[i] = fvx[i] * fdrag + (Math.random() - .5) * .9 * dtf;
+      fvy[i] = fvy[i] * fdrag + ((Math.random() - .5) * .9 - .04) * dtf;     // flames curl upward
+      fvz[i] = fvz[i] * fdrag + (Math.random() - .5) * .5 * dtf;
+      fx[i] += fvx[i] * dtf; fy[i] += fvy[i] * dtf; fz[i] += fvz[i] * dtf;
       const x1 = fx[i] * cyw + fz[i] * syw, z1 = -fx[i] * syw + fz[i] * cyw;
       const y1 = fy[i] * cp - z1 * sp, z2 = fy[i] * sp + z1 * cp;
       const persp = FOCAL / (FOCAL + z2);
@@ -466,19 +1085,40 @@
         if (d2 < R2) { const d = Math.sqrt(d2) + .001, f = 1 - d / R; fvx[i] += rx / d * f * 1.6 / Math.max(S * 1000 / 400, .6); fvy[i] += ry / d * f * 1.6 / Math.max(S * 1000 / 400, .6); }
       }
       const u = 1 - fl[i] / fm[i], bk = u < .14 ? 0 : u < .38 ? 1 : u < .62 ? 2 : u < .82 ? 3 : 4;
-      const s = FIRE_SZ[bk] * DPR * (isCoarse ? 1.1 : 1);
+      if (u > .7 && Math.random() < .0007 * (1 + bpow * 3) * dtf)           // burnt-out flame turns into a smoke puff
+        puff(X, Y, fvx[i] * sc * .25, fvy[i] * sc * .25 - .3, (8 + Math.random() * 9) * S * 2 * (1 + bpow), 90 + Math.random() * 60, .16 + .12 * bpow, .5);
+      const s = FIRE_SZ[bk] * DPR * (isCoarse ? 1.1 : 1) * fsz;
       fpaths[bk].rect(X * DPR - s / 2, Y * DPR - s / 2, s, s);
     }
     ctx.globalCompositeOperation = 'lighter';
-    if (env > 0) {                                                // glow at the mouth
-      const m0x = MX * cyw + 0, z1 = -MX * syw, m0y = MY * cp - z1 * sp, pp = FOCAL / (FOCAL + MY * sp + z1 * cp);
-      const gX = (CX + m0x * sc * pp) * DPR, gY = (CY + m0y * sc * pp) * DPR, gr = S * 330 * DPR * (.5 + env * .5);
+    if (env > 0 || chargeP > .05) {                               // glow at the mouth (grows while charging, huge on a blast)
+      const gE = env > 0 ? env : chargeP * .6;
+      const gX = mouthScr.x * DPR, gY = mouthScr.y * DPR, gr = S * 330 * DPR * (.5 + gE * .5) * (1 + (env > 0 ? bpow * 1.8 : chargeP * .7));
       const g = ctx.createRadialGradient(gX, gY, 0, gX, gY, gr);
-      g.addColorStop(0, `rgba(255,170,70,${.34 * env})`); g.addColorStop(1, 'rgba(255,90,20,0)');
+      g.addColorStop(0, `rgba(255,170,70,${(.34 + .25 * bpow) * gE})`); g.addColorStop(1, 'rgba(255,90,20,0)');
       ctx.fillStyle = g; ctx.fillRect(gX - gr, gY - gr, gr * 2, gr * 2);
     }
     for (let k = 0; k < 5; k++) { ctx.fillStyle = `rgba(${FIRE_RGB[k]},${FIRE_A[k]})`; ctx.fill(fpaths[k]); }
+
+    // ---- blast shock rings + screen flash + shake
+    if (rings.length) {
+      ctx.save(); ctx.scale(DPR, DPR);
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i], age = t - r.t0; if (age < 0) continue;
+        if (age > r.life) { rings.splice(i, 1); continue; }
+        const q = age / r.life, rad = r.mr * (1 - (1 - q) * (1 - q));
+        ctx.strokeStyle = `rgba(255,170,80,${.7 * (1 - q)})`; ctx.lineWidth = 1 + 5 * (1 - q);
+        ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, 6.283); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (flash > .01) { ctx.fillStyle = `rgba(255,150,70,${Math.min(.5, flash * .55)})`; ctx.fillRect(0, 0, cv.width, cv.height); flash *= Math.pow(.9, dtf); }
     ctx.globalCompositeOperation = 'source-over';
+    if (shake > .02 && !reduce) { cv.style.transform = `translate(${((Math.random() - .5) * shake * 16).toFixed(1)}px,${((Math.random() - .5) * shake * 16).toFixed(1)}px)`; shake *= Math.pow(.92, dtf); }
+    else if (cv.style.transform) { cv.style.transform = ''; shake = 0; }
+
+    if (cur === 1) drawFlyers(t, dtf);
+    drawMiniFire(dtf);
 
     drawHud(t, ptr.real && on ? { x: mx, y: my, z: liveZ } : null);
   }
@@ -537,6 +1177,46 @@
     ctx.fillText(N.toLocaleString('en-US') + ' PTS', Math.max(18, CX - S * 500), Math.min(H - 20, CY + S * 500));
     ctx.restore();
   }
+
+  /* ------------------------------------------------------------------
+     7. PAGES: "Next" link, hash routing (#1 #2 #3) and the particle morph
+     ------------------------------------------------------------------ */
+  const capEl = document.getElementById('cap'), nextEl = document.getElementById('next');
+  function applyScene() {
+    const sc = SCENES[cur];
+    capEl.textContent = sc.cap; capEl.classList.toggle('big', !!sc.big);
+    capEl.classList.remove('in'); void capEl.offsetWidth; capEl.classList.add('in');
+    nextEl.innerHTML = sc.next[0] + ' <span>→</span>'; nextEl.setAttribute('href', sc.next[1]);
+    const c = getCloud(cur);
+    if (c.fire) { SHY = c.fire.SHY; MX = c.fire.MX; MY = c.fire.MY; }
+    couch = c.couch || null; sceneT0 = performance.now() / 1000;
+    chgEl.hidden = cur === 2;
+    if (cur === 1) {                                     // page 2: two small flyers made from the dragon's particles
+      const d = getCloud(0), fr = d.fire;
+      mini = { px: d.px.subarray(0, MINI_N), py: d.py.subarray(0, MINI_N), pz: d.pz.subarray(0, MINI_N), ww: d.ww.subarray(0, MINI_N),
+               SHY: fr.SHY, MX: fr.MX, MY: fr.MY, DX: fr.DX, DY: fr.DY, glow: [] };
+      flyers.forEach((f, k) => { f.psi = k ? Math.PI : 0; f.kick = -99; f.pw = 0; f.on = false; });
+    } else mini = null;
+  }
+  function go(i) {
+    if (i === cur) return;
+    if (charging) { charging = false; chargeP = 0; auCharge(0); }
+    const oCX = CX, oCY = CY, oS = S, opx = px, opy = py;
+    const c = getCloud(i);
+    cur = i; resize();
+    for (let k = 0; k < N; k++) {                       // keep every particle where it is on screen, then let it fly to its new home
+      dx[k] += (opx[k] * oS + oCX) - (c.px[k] * S + CX);
+      dy[k] += (opy[k] * oS + oCY) - (c.py[k] * S + CY);
+      vx[k] += (Math.random() - .5) * 18; vy[k] += (Math.random() - .5) * 18;
+    }
+    ({ px, py, pz, ww } = c);
+    applyScene();
+  }
+  addEventListener('hashchange', () => go(sceneFromHash()));
+  applyScene();
+  // warm up the other pages while the first one is showing, so "Next" is instant
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 300));
+  setTimeout(() => idle(() => { getCloud(1); idle(() => getCloud(2)); }), 3500);
 
   requestAnimationFrame(frame);
 })();
